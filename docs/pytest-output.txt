@@ -1,10 +1,40 @@
 ============================= test session starts ==============================
-platform linux -- Python 3.11.2, pytest-9.2.0, pluggy-1.7.0
+platform linux -- Python 3.11.2, pytest-9.2.0, pluggy-1.7.0 -- /tmp/drill-venv/bin/python
+cachedir: .pytest_cache
 rootdir: /workspace
 configfile: pytest.ini
 testpaths: tests
-collected 12 items
+collecting ... collected 30 items
 
-tests/test_drill.py ............                                         [100%]
+tests/test_drill.py::test_seed_has_two_rs_five_pods_one_service_and_ready_endpoints PASSED [  3%]
+tests/test_drill.py::test_home_page_renders PASSED                       [  6%]
+tests/test_drill.py::test_ready_handover_keeps_uid_and_ready_preserves_service_and_moves_selector_only PASSED [ 10%]
+tests/test_drill.py::test_non_ready_pod_handover_refused_and_state_unchanged PASSED [ 13%]
+tests/test_drill.py::test_same_replicaset_handover_refused PASSED        [ 16%]
+tests/test_drill.py::test_label_value_conflict_with_service_blocks_and_preserves_state PASSED [ 20%]
+tests/test_drill.py::test_selector_overlap_conflict_blocks_and_preserves_state PASSED [ 23%]
+tests/test_drill.py::test_stale_add_plan_is_returned_after_handover_then_replan_executes PASSED [ 26%]
+tests/test_drill.py::test_handover_makes_target_group_plan_stale_too PASSED [ 30%]
+tests/test_drill.py::test_stale_delete_plan_is_returned_after_handover PASSED [ 33%]
+tests/test_drill.py::test_form_flow_execute_old_plan_shows_return_and_recalc_prompt PASSED [ 36%]
+tests/test_drill.py::test_reset_restores_seed PASSED                     [ 40%]
+tests/test_space.py::test_fresh_db_is_incremental_and_reports_space PASSED [ 43%]
+tests/test_space.py::test_home_renders_space_panel_for_fresh_db PASSED   [ 46%]
+tests/test_space.py::test_reclaim_rejects_bad_cap[abc] PASSED            [ 50%]
+tests/test_space.py::test_reclaim_rejects_bad_cap[0] PASSED              [ 53%]
+tests/test_space.py::test_reclaim_rejects_bad_cap[-5] PASSED             [ 56%]
+tests/test_space.py::test_reclaim_rejects_bad_cap[] PASSED               [ 60%]
+tests/test_space.py::test_reclaim_rejects_bad_cap[1000001] PASSED        [ 63%]
+tests/test_space.py::test_reclaim_zero_free_reports_zero_shrink PASSED   [ 66%]
+tests/test_space.py::test_stepwise_capped_reclaim_uses_freelist_and_reports_bytes PASSED [ 70%]
+tests/test_space.py::test_normal_handover_and_plan_work_between_reclaim_steps PASSED [ 73%]
+tests/test_space.py::test_old_none_volume_prompts_and_requires_confirm_then_reorg PASSED [ 76%]
+tests/test_space.py::test_restart_marks_running_op_interrupted_and_retry_succeeds PASSED [ 80%]
+tests/test_space.py::test_maintenance_mode_rejects_writes_but_allows_reads PASSED [ 83%]
+tests/test_space.py::test_second_concurrent_reorganize_is_rejected PASSED [ 86%]
+tests/test_space.py::test_drain_times_out_and_restores_gate PASSED       [ 90%]
+tests/test_space.py::test_drain_waits_for_accepted_writer_then_reorg_http_200 PASSED [ 93%]
+tests/test_space.py::test_insufficient_space_is_507_and_retry_marks_done PASSED [ 96%]
+tests/test_space.py::test_error_classification PASSED                    [100%]
 
-============================== 12 passed in 3.13s ==============================
+============================== 30 passed in 2.93s ==============================

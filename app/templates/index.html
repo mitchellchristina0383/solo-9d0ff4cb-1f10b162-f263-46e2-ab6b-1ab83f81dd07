@@ -272,7 +272,205 @@
   </div>
 </section>
 
-<!-- ============ 5. 交接记录 + 审计 ============ -->
+<!-- ============ 5. SQLite 卷空间与分步回收 ============ -->
+<section class="panel" id="space-panel">
+  <div class="panel-head">
+    <h2>⑤ SQLite 卷空间：空闲页与分步收回</h2>
+    <span class="hint">
+      多次扩缩容执行或“重置样例”后，删除的页进入 freelist，主库有空闲页但卷占用不下降。
+      在这里输入页数上限，一步一步收回；每步以执行瞬间的空闲页为准，并报告主库文件实际缩小的字节数。
+    </span>
+  </div>
+
+  {% if s.maintenance and s.maintenance.maintenance %}
+  <div class="space-banner space-banner-busy">
+    🛠 {{ s.maintenance.message }}
+    （当前在途写入 {{ s.maintenance.active_writers }} 个，本页其他写入也会被暂时退回）
+  </div>
+  {% endif %}
+
+  <article class="card space-card">
+    <div class="space-stats">
+      <div class="space-stat space-stat-path">
+        <span class="space-stat-label">主库文件（DRILL_DB）</span>
+        <code class="space-stat-value" title="{{ s.space.db_path }}">{{ s.space.db_path }}</code>
+        <span class="hint">
+          文件大小 <b>{{ s.space.file_bytes }}</b> 字节（{{ s.space.file_bytes|human_size }}）
+          · 实际磁盘块占用约 {{ s.space.allocated_bytes_human }}
+        </span>
+      </div>
+      <div class="space-stat">
+        <span class="space-stat-label">页大小 page_size</span>
+        <span class="space-stat-num">{{ s.space.page_size }} B</span>
+      </div>
+      <div class="space-stat">
+        <span class="space-stat-label">总页数 page_count</span>
+        <span class="space-stat-num">{{ s.space.page_count }}</span>
+      </div>
+      <div class="space-stat">
+        <span class="space-stat-label">当前空闲页 freelist_count</span>
+        <span class="space-stat-num space-num-warn">{{ s.space.freelist_count }}</span>
+      </div>
+      <div class="space-stat">
+        <span class="space-stat-label">空闲页估算可回收</span>
+        <span class="space-stat-num">{{ s.space.reclaimable_human }}</span>
+        <span class="hint">{{ s.space.reclaimable_bytes_estimate }} 字节（未计 trunk 零头）</span>
+      </div>
+      <div class="space-stat">
+        <span class="space-stat-label">auto_vacuum 模式</span>
+        <span class="badge {{ 'badge-ready' if s.space.auto_vacuum == 2 else 'badge-warn' }}">
+          {{ s.space.auto_vacuum }}
+        </span>
+        <span class="hint">{{ s.space.auto_vacuum_label }}</span>
+      </div>
+    </div>
+
+    {% if s.space.needs_reorganize %}
+    <!-- ====== 旧卷：必须先确认做一次性整理 ====== -->
+    <div class="reorg-box">
+      <h3>⚠ 检测到已有卷需要先做“一次性整理”</h3>
+      <p>
+        这个卷的 SQLite 是 <b>auto_vacuum=NONE（模式 0）</b>，通常来自旧版本或未开启增量回收时建立的
+        <code>/data/drill.db</code>。此模式下即使有大量空闲页，
+        <code>PRAGMA incremental_vacuum</code> 也是空操作，分步回收不会让文件缩小。
+      </p>
+      <p>
+        需要值班员确认后执行一次：<code>PRAGMA auto_vacuum=INCREMENTAL; VACUUM;</code>
+        它会重建整个主库并一次性收回现有空闲页，之后即可在本面板按页上限分步回收。
+      </p>
+      <ul class="reorg-notes">
+        <li>点“确认整理”后进入短暂维护态：<b>先让已受理、正在执行的演练写入（交接 / 计划执行 / 期望数调整 / 重置等）结束</b>；</li>
+        <li>维护期间<b>查询、刷新页面不受影响</b>（遇 SQLite 锁会等待，极端情况下提示稍后刷新）；</li>
+        <li>维护期间<b>新的写入会被明确退回（网页红字 / API 返回 503 maintenance_in_progress），提示稍后重试</b>；</li>
+        <li>VACUUM 在主库同目录（Docker 命名卷 <code>drill-data</code>）产生最高约一个主库大小的回滚日志，请确认卷有足够剩余空间；</li>
+        <li>若遇到空间不足或进程/容器被中断，已提交的演练数据重启后仍可查询、可继续交接与执行计划，整理/回收均可重试。</li>
+      </ul>
+      <form method="post" action="{{ url_for('web_reorganize') }}" class="reorg-form"
+            onsubmit="return confirm('确认对主库执行一次性 VACUUM 整理？\n\n执行期间新的写入会被退回（提示稍后重试），查询不受影响；请确认卷剩余空间约有一个主库大小。');">
+        <label class="confirm-line">
+          <input type="checkbox" name="confirm" value="1" required>
+          我已知晓：整理期间写入会短暂暂停、需要额外卷空间，并确认现在执行一次性整理。
+        </label>
+        <button class="btn btn-warn" type="submit">🛠 确认并执行一次性整理（VACUUM，转为增量模式）</button>
+      </form>
+    </div>
+    {% else %}
+    <!-- ====== 增量模式：输入页数上限，分步回收 ====== -->
+    <div class="reclaim-box">
+      {% if s.last_reorganize and s.last_reorganize.status in ['interrupted', 'failed'] %}
+      <div class="stale-box">
+        ⚠ 上一次“一次性整理”状态为
+        <b>{{ s.last_reorganize.status_cn if s.last_reorganize.status_cn else s.last_reorganize.status }}</b>
+        （{{ s.last_reorganize.error_message or '可能被中断' }}）。
+        已提交数据完好，分步回收通常已可工作；建议找时间重试一次整理以保证整库完全规整。
+        <form method="post" action="{{ url_for('web_reorganize') }}" class="inline-retry-form"
+              onsubmit="return confirm('重试一次性 VACUUM 整理？');">
+          <input type="hidden" name="confirm" value="1">
+          <button class="btn btn-small btn-warn" type="submit">重试一次性整理</button>
+        </form>
+      </div>
+      {% endif %}
+
+      <form method="post" action="{{ url_for('web_reclaim') }}" class="reclaim-form">
+        <label class="cap-label">
+          本步页数上限
+          <input type="number" name="max_pages" min="1" max="1000000" step="1" value="200" required>
+        </label>
+        <button class="btn btn-primary" type="submit">
+          🧹 按“执行时的空闲页数”收回一步（当前约 {{ s.space.freelist_count }} 页空闲）
+        </button>
+        <span class="hint">
+          后端在执行瞬间读取 <code>PRAGMA freelist_count</code>，本步回收
+          <code>min(页数上限, 空闲页数)</code> 页；两步之间可以照常交接 Pod、生成/执行副本计划。
+        </span>
+      </form>
+
+      {% if s.space.freelist_count == 0 %}
+      <p class="empty">
+        当前 <code>freelist_count=0</code>，没有可回收的空闲页（点上面的按钮也会报“缩小 0 字节”）。
+        可先到 ③ 多做几轮扩/缩容并执行计划，或多点几次“↺ 重置样例”，再回来分步回收。
+      </p>
+      {% else %}
+      <p class="hint">
+        当前有 <b>{{ s.space.freelist_count }}</b> 个空闲页；若上限填
+        <b>{{ s.space.freelist_count }}</b> 或更大，一步即可收完，也可以填较小值（如 50）分多步演示。
+      </p>
+      {% endif %}
+
+      <details class="adv-reorg">
+        <summary>高级：必要时也可对主库再做一次“一次性完整整理（VACUUM）”</summary>
+        <p class="hint">
+          分步回收已够用；完整 VACUUM 会重建整库、一次性收回全部空闲页并进一步消除碎片，
+          期间规则与旧卷整理相同（在途写入先结束、查询可等待、新写入 503/红字退回），并需要约一个主库大小的卷空间。
+        </p>
+        <form method="post" action="{{ url_for('web_reorganize') }}" class="reorg-form"
+              onsubmit="return confirm('确认再做一次完整 VACUUM 整理？期间新写入会被退回（提示稍后重试）。');">
+          <label class="confirm-line">
+            <input type="checkbox" name="confirm" value="1" required>
+            我已知晓整理期间写入会短暂暂停，并确认现在执行完整 VACUUM。
+          </label>
+          <button class="btn btn-small btn-warn" type="submit">🛠 执行一次性完整整理（VACUUM）</button>
+        </form>
+      </details>
+    </div>
+    {% endif %}
+
+    {% if s.space_ops %}
+    <div class="space-ops-wrap">
+      <p class="owned-head">空间操作记录（重启后遗留的“进行中”会改判为“中断·可重试”）</p>
+      <div class="table-wrap">
+        <table class="grid-table space-ops-table">
+          <thead>
+            <tr>
+              <th>#</th><th>类型</th><th>状态</th><th>页数上限</th>
+              <th>空闲页 前→后（实回收）</th><th>主库字节 前→后</th><th>实测缩小</th>
+              <th>时间 / 错误 / 重试</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for op in s.space_ops %}
+            <tr class="space-op-{{ op.status }}">
+              <td>{{ op.id }}</td>
+              <td>{{ op.kind_cn }}</td>
+              <td><span class="badge {{ 'badge-ready' if op.status == 'done' else ('badge-warn' if op.status == 'running' else 'badge-danger') }}">{{ op.status_cn }}</span></td>
+              <td>{{ op.max_pages if op.max_pages is not none else '—' }}</td>
+              <td class="tiny">
+                {% if op.freelist_before is not none %}{{ op.freelist_before }}{% else %}—{% endif %}
+                → {% if op.freelist_after is not none %}{{ op.freelist_after }}{% else %}—{% endif %}
+                （{{ op.pages_reclaimed }} 页）
+              </td>
+              <td class="tiny">
+                {% if op.bytes_before is not none %}{{ op.bytes_before }}{% else %}—{% endif %}
+                → {% if op.bytes_after is not none %}{{ op.bytes_after }}{% else %}—{% endif %}
+              </td>
+              <td><b>{{ op.bytes_shrunk }}</b> 字节<div class="hint">{{ op.bytes_shrunk_human }}</div></td>
+              <td class="tiny space-op-detail">
+                <span class="time">{{ op.created_at }} UTC</span>
+                {% if op.error_message %}<div class="space-op-error" title="{{ op.error_message }}">{{ op.error_code }}：{{ op.error_message[:120] }}{% if op.error_message|length > 120 %}…{% endif %}</div>{% endif %}
+                {% if op.status in ['failed', 'interrupted'] and not s.space.needs_reorganize and op.kind == 'reclaim' %}
+                <form method="post" action="{{ url_for('web_reclaim') }}" class="inline-retry-form">
+                  <input type="hidden" name="max_pages" value="{{ op.max_pages or 200 }}">
+                  <button class="btn btn-small btn-ghost" type="submit">↻ 以相同上限重试回收</button>
+                </form>
+                {% elif op.status in ['failed', 'interrupted'] and op.kind == 'reorganize' %}
+                <form method="post" action="{{ url_for('web_reorganize') }}" class="inline-retry-form"
+                      onsubmit="return confirm('重试一次性 VACUUM 整理？');">
+                  <input type="hidden" name="confirm" value="1">
+                  <button class="btn btn-small btn-ghost" type="submit">↻ 重试整理</button>
+                </form>
+                {% endif %}
+              </td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+    {% endif %}
+  </article>
+</section>
+
+<!-- ============ 6. 交接记录 + 审计 ============ -->
 <section class="panel grid-two">
   <div>
     <div class="panel-head"><h2>⑤ 交接记录</h2></div>

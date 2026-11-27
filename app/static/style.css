@@ -252,3 +252,60 @@ input[type=number] { width: 76px; }
   display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap;
   color: var(--muted); font-size: 12.5px; padding-bottom: 28px;
 }
+
+/* ============ ⑤ 卷空间回收 ============ */
+.space-card { padding: 14px 16px; }
+.space-stats {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+  gap: 10px 14px;
+  margin-bottom: 14px;
+}
+.space-stat {
+  display: flex; flex-direction: column; gap: 2px;
+  background: #f8fafc; border: 1px solid var(--line);
+  border-radius: 10px; padding: 8px 11px; min-width: 0;
+}
+.space-stat-path { grid-column: 1 / -1; }
+.space-stat-label { font-size: 12px; color: var(--muted); }
+.space-stat-value { font-size: 12.5px; word-break: break-all; }
+.space-stat-num { font-size: 20px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.space-num-warn { color: var(--amber); }
+
+.space-banner {
+  border-radius: 10px; padding: 10px 14px; margin: 4px 0 12px;
+  font-weight: 600; border: 1px solid;
+}
+.space-banner-busy { background: var(--amber-soft); border-color: #f0c36d; color: var(--amber); }
+
+.reorg-box {
+  border: 1px solid #f0c36d; background: #fffbeb;
+  border-radius: 10px; padding: 12px 16px; margin: 6px 0 12px;
+}
+.reorg-box h3 { color: var(--amber); margin-bottom: 6px; }
+.reorg-box p { margin: 6px 0; }
+.reorg-notes { margin: 8px 0 12px; padding-left: 20px; }
+.reorg-notes li { margin: 3px 0; }
+.reorg-form { display: flex; flex-direction: column; gap: 10px; align-items: flex-start; }
+.confirm-line { display: flex; gap: 8px; align-items: flex-start; font-weight: 600; cursor: pointer; }
+.confirm-line input { margin-top: 3px; }
+
+.reclaim-box {
+  border: 1px solid var(--line); background: #f8fafc;
+  border-radius: 10px; padding: 12px 16px; margin: 6px 0 12px;
+}
+.reclaim-form { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
+.cap-label { display: inline-flex; align-items: center; gap: 8px; font-weight: 600; }
+.cap-label input { width: 110px; padding: 7px 9px; }
+.reclaim-form .hint { flex: 1 1 320px; }
+.inline-retry-form { display: inline; margin-left: 6px; }
+
+.space-ops-wrap { margin-top: 8px; }
+.space-ops-table td, .space-ops-table th { vertical-align: top; }
+.space-op-error { color: var(--red); max-width: 360px; }
+.space-op-interrupted td, .space-op-failed td { background: #fff7ed; }
+.space-op-running td { background: #eff6ff; }
+.space-op-detail { min-width: 220px; }
+.adv-reorg { margin-top: 10px; border-top: 1px dashed var(--line); padding-top: 8px; }
+.adv-reorg summary { cursor: pointer; color: var(--muted); font-size: 12.5px; }
+.adv-reorg[open] summary { margin-bottom: 6px; }

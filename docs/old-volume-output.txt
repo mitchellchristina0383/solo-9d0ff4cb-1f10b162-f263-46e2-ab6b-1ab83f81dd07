@@ -1,0 +1,15 @@
+== 旧卷（git HEAD 旧代码生成，auto_vacuum=0，无 space_ops 表）由新代码 gunicorn 启动 ==
+space: {'auto_vacuum': 0, 'needs_reorganize': True, 'freelist_count': 13, 'file_bytes': 118784}
+[PASS] 识别为 NONE 旧卷 needs_reorganize=true
+[PASS] 旧卷演练数据可查询：2 RS / 5 Pod
+[PASS] 首页提示一次性整理并要求勾选确认
+[PASS] 整理前分步回收被 409 reorganize_required 退回
+[PASS] 不确认整理 -> 400 confirmation_required
+[PASS] 确认整理 -> 200 auto_vacuum 0→2
+    整理实测缩小字节: 49152
+[PASS] 整理后交接 Pod 成功（旧卷数据可继续使用）
+[PASS] 整理后副本计划可执行
+[PASS] 整理后分步回收接口可用（零空闲也算成功）
+[PASS] 重启后交接结果已提交且仍可查（rs-v2）
+
+结果: 全部通过 ✅

@@ -5,3 +5,6 @@ drill.db
 drill.db-wal
 drill.db-shm
 .venv/
+
+# 分步回收本地样例产物
+demo-space/
